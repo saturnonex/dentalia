@@ -19,6 +19,21 @@
 | Errores           | Respuestas sin detalles internos; logs con requestId y ruta declarada, sin cuerpos de petición.                                                                                                 |
 | Secretos          | Solo variables de entorno; `.env` ignorado por Git; validación al arrancar sin imprimir valores.                                                                                                |
 
+## Controles de la web (Task 002)
+
+| Área           | Control                                                                                                                           |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Sesión         | Cookies de Supabase `httpOnly`, `SameSite=Lax`, `Secure` en producción. El token no es accesible desde JavaScript.                |
+| Secretos       | Sin variables `NEXT_PUBLIC_`. La configuración se valida en ejecución y rechaza una clave `sb_secret_` en lugar de la publicable. |
+| Verificación   | `getClaims()` en el proxy y en cada página protegida; la API vuelve a verificar el token y la membresía.                          |
+| CSRF           | Server Actions (Next.js compara `Origin` y `Host`); cookies `SameSite=Lax`.                                                       |
+| Redirecciones  | `next` limitado a rutas internas permitidas (`safeNextPath`).                                                                     |
+| Clínica activa | Cookie `httpOnly` que solo selecciona; se descarta si no está en `/me`. La API valida la membresía (404 si es ajena).             |
+| Enumeración    | El login no distingue email inexistente de contraseña incorrecta; el registro muestra siempre la misma pantalla.                  |
+| Cabeceras      | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, sin `X-Powered-By`.        |
+| Fuerza bruta   | Límites de Supabase Auth (configurables en el proyecto) y rate limiting de la API.                                                |
+| Errores        | Mensajes en español sin detalles internos; se muestra el `requestId` de la API para soporte.                                      |
+
 ## Datos tratados en esta fase
 
 | Dato                                                           | Finalidad                               | Conservación                                                       |
@@ -34,6 +49,8 @@ Subencargados en esta fase: Supabase (autenticación y, previsiblemente, Postgre
 ## Pendiente (no implementado)
 
 - MFA para OWNER/ADMIN (Supabase MFA + comprobación de `aal` en el token).
+- CSP completa en la web (`script-src` con nonces).
+- Recuperación de contraseña desde la web.
 - Política de conservación y eliminación (incluido el borrado de usuarios de Supabase y su reflejo local).
 - Revocación inmediata de sesiones: un token válido sigue funcionando hasta caducar.
 - Procedimiento de gestión de incidentes y brechas.

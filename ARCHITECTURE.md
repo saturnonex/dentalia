@@ -4,7 +4,19 @@
 
 Monorepo pnpm. `apps/api` es una API REST NestJS 12 (ESM, TypeScript strict) que habla con PostgreSQL mediante Prisma 7 y el adaptador `@prisma/adapter-pg`. La identidad la gestiona Supabase Auth; la API solo verifica sus tokens.
 
-## Flujo de una petición
+## Web (`apps/web`)
+
+Next.js 16 con App Router. Toda la lógica de autenticación vive en el servidor (ADR 0011):
+
+1. `src/proxy.ts` refresca la sesión de Supabase (`getClaims`, firma verificada con JWKS) y aplica las reglas de `src/lib/routes.ts` (rutas protegidas, rutas solo para invitados).
+2. Los formularios usan Server Actions (`src/app/actions`): validan en el servidor y llaman a Supabase Auth o a la API.
+3. Las páginas protegidas llaman a `requireSession()`, que verifica de nuevo la sesión y carga `GET /me` de la API.
+4. La API se llama servidor a servidor con `Authorization: Bearer` y, en rutas de clínica, `X-Organization-Id` tomado de la cookie `dentalia_active_org` solo si está en la lista de `/me`.
+5. Las cookies de sesión son `httpOnly`; el navegador nunca recibe la clave publicable ni la URL de la API.
+
+Rutas: `/login`, `/signup`, `/signup/check-email`, `/auth/confirm`, `/auth/error`, `/onboarding` (alta de clínica), `/dashboard`.
+
+## Flujo de una petición a la API
 
 1. `RequestIdMiddleware` asigna `X-Request-Id`.
 2. `ThrottlerGuard` (global) aplica rate limiting por IP (120/min; registro de clínicas 10/hora).

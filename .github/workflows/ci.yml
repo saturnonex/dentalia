@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  api:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -32,6 +32,8 @@ jobs:
       TEST_MIGRATION_DATABASE_URL: postgresql://dentalia_owner:owner_ci_only@localhost:5432/dentalia_test
       TEST_DATABASE_URL: postgresql://dentalia_app_login:app_ci_only@localhost:5432/dentalia_test
       MIGRATION_DATABASE_URL: postgresql://dentalia_owner:owner_ci_only@localhost:5432/dentalia_test
+      E2E_MIGRATION_DATABASE_URL: postgresql://dentalia_owner:owner_ci_only@localhost:5432/dentalia_e2e
+      E2E_DATABASE_URL: postgresql://dentalia_app_login:app_ci_only@localhost:5432/dentalia_e2e
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -44,15 +46,55 @@ jobs:
         run: |
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE dentalia_owner LOGIN PASSWORD 'owner_ci_only' CREATEROLE" \
-            -c "CREATE DATABASE dentalia_test OWNER dentalia_owner"
+            -c "CREATE DATABASE dentalia_test OWNER dentalia_owner" \
+            -c "CREATE DATABASE dentalia_e2e OWNER dentalia_owner"
       - name: Migraciones
         working-directory: apps/api
-        run: pnpm exec prisma migrate deploy
+        run: |
+          pnpm exec prisma migrate deploy
+          MIGRATION_DATABASE_URL="$E2E_MIGRATION_DATABASE_URL" pnpm exec prisma migrate deploy
       - name: Rol de login de la API
-        run: psql "$MIGRATION_DATABASE_URL" -v app_password=app_ci_only -f scripts/db/create-app-login-role.sql
+        run: |
+          psql "$MIGRATION_DATABASE_URL" -v app_password=app_ci_only -f scripts/db/create-app-login-role.sql
+          psql "$E2E_MIGRATION_DATABASE_URL" -v app_password=app_ci_only -f scripts/db/create-app-login-role.sql
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm test:e2e
+      - run: pnpm --filter @dentalia/api test:e2e
       - run: pnpm --filter @dentalia/api build
+      - run: pnpm --filter @dentalia/web build
+      - name: Navegador para E2E
+        working-directory: apps/web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: E2E web (API real + PostgreSQL + Supabase Auth simulado)
+        run: pnpm --filter @dentalia/web test:e2e
+      - name: Informe de Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  supabase-test-project:
+    # Comprueba el proyecto Supabase de PRUEBAS si el repositorio tiene sus secretos.
+    # Sin secretos (por ejemplo, PRs desde forks) el paso se omite.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_TEST_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_TEST_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.SUPABASE_URL != ''
+      - uses: actions/setup-node@v4
+        if: env.SUPABASE_URL != ''
+        with:
+          node-version-file: .nvmrc
+      - name: Comprobar Supabase de pruebas
+        if: env.SUPABASE_URL != ''
+        run: node --experimental-strip-types apps/web/scripts/check-supabase.ts
+      - name: Sin secretos de Supabase
+        if: env.SUPABASE_URL == ''
+        run: echo "SUPABASE_TEST_URL no configurado; comprobación omitida."

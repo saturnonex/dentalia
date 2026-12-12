@@ -1,0 +1,85 @@
+// Dental AI — modelo de datos (Task 001: base multiempresa).
+// Regla: toda tabla con datos de una clínica lleva organizationId y política RLS.
+// No se almacenan datos de pacientes ni información clínica en esta fase.
+
+generator client {
+  provider = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+enum MembershipStatus {
+  ACTIVE
+  DISABLED
+}
+
+model Organization {
+  id          String             @id @default(uuid()) @db.Uuid
+  name        String             @db.VarChar(120)
+  slug        String             @unique @db.VarChar(80)
+  status      OrganizationStatus @default(ACTIVE)
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @db.Timestamptz(3)
+  memberships Membership[]
+  auditLogs   AuditLog[]
+}
+
+// Personal de la clínica. Identidad gestionada por Supabase Auth: aquí solo se guarda
+// el identificador (`sub` del token verificado) y datos mínimos de contacto.
+model User {
+  id             String       @id @default(uuid()) @db.Uuid
+  supabaseUserId String       @unique @db.Uuid
+  email          String       @unique @db.VarChar(254)
+  displayName    String?      @db.VarChar(120)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+  memberships    Membership[]
+}
+
+model Membership {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @db.Uuid
+  organizationId String           @db.Uuid
+  role           MembershipRole
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+// Registro de auditoría de solo inserción. `metadata` nunca debe contener datos personales.
+model AuditLog {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String?       @db.Uuid
+  actorUserId    String?       @db.Uuid
+  action         String        @db.VarChar(80)
+  entityType     String        @db.VarChar(60)
+  entityId       String?       @db.Uuid
+  metadata       Json?
+  ipHash         String?       @db.VarChar(64)
+  requestId      String?       @db.VarChar(64)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+}

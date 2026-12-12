@@ -1,0 +1,14 @@
+# Solo para desarrollo y pruebas locales. No usar en producción.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: dentalia_owner
+      POSTGRES_PASSWORD: dentalia_owner_local_only
+      POSTGRES_DB: dentalia
+    ports:
+      - '5432:5432'
+    volumes:
+      - dentalia_pg:/var/lib/postgresql/data
+volumes:
+  dentalia_pg:
